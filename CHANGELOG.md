@@ -5,6 +5,29 @@ All notable changes to Flight Sim Overlay are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-28
+
+### Added
+
+- Named SimBrief waypoint identifiers, a compact theme-aware route sequence and an
+  estimated next-fix name and distance calculated from route geometry.
+- Browser demo waypoint data, updated screenshots, screenshot reproduction script,
+  and source-release SHA256 verification instructions.
+- Contributor acknowledgement for Mike ([@m-adamo](https://github.com/m-adamo)),
+  whose [Discussion #4 contribution](https://github.com/teezyyoxo/flight-sim-overlay/discussions/4)
+  is the foundation of this update.
+
+### Fixed
+
+- Malformed, non-finite and duplicate route points no longer break waypoint tracking.
+- Plan clearing or replacement resets waypoint and flight-phase state; updated
+  geometry under the same plan ID is handled.
+- Waypoint selection follows the same continuous route leg as progress rather
+  than jumping backward at route crossings.
+- Missing/disconnected position clears the estimated active fix; arrival clears
+  next-fix distance. Positive simulator GPS target distance is a fallback if
+  route geometry is unavailable, rather than displaying a misleading 0.0 nm.
+
 ### Security
 
 - Updated Pillow from 12.3.0 to 13.0.0 to resolve published security advisories.

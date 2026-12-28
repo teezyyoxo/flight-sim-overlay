@@ -1,12 +1,17 @@
 # Flight Sim Overlay
 
 Flight Sim Overlay is a free, local companion overlay for Microsoft Flight
-Simulator recordings and live streams. Version **2.0.2** turns the original proof
-of concept into a configurable gate-to-gate instrument strip with robust
-SimConnect telemetry, flight-plan-aware progress, a settings studio, and a
-Windows system-tray controller.
+Simulator recordings and live streams. Version **2.1.0** builds on the gate-to-gate instrument strip with named SimBrief
+waypoints, a live estimated next-fix distance, and a theme-aware waypoint strip,
+while retaining the settings studio and Windows system-tray controller.
 
-![Flight Sim Overlay anatomy](screenshots/overlay-anatomy.svg)
+![Flight Sim Overlay 2.1.0 waypoint tracking](screenshots/v2.1.0-waypoints.png)
+
+*Rendered using synthetic flight data in the actual overlay.*
+
+![Flight Sim Overlay 2.1.0 settings studio](screenshots/v2.1.0-settings.png)
+
+[Original overlay anatomy](screenshots/overlay-anatomy.svg)
 
 ## Overlay anatomy
 
@@ -28,8 +33,10 @@ The previous screenshots remain available in [`screenshots/`](screenshots/).
 
 - Ten flight states: at gate → taxiing → departure → climb → cruise → descent →
   approach → arrival → taxiing → at gate
-- Position-based route progress using live SimConnect latitude/longitude and
-  SimBrief route geometry
+- Position-based route progress and estimated next waypoint using live SimConnect
+  latitude/longitude and named SimBrief route geometry
+- Compact route sequence marks passed, next, and upcoming fixes; falls back to
+  simulator GPS distance if route geometry is unavailable
 - Persistent graphical settings with an embedded live preview
 - 15 theme sets, six aircraft markers, transparency from 0–100%, placement,
   scale, smoothing, and metric ordering
@@ -49,13 +56,27 @@ another computer on your local network.
 
 ## Install
 
+Download the source ZIP and `SHA256SUMS.txt` from the
+[latest release](https://github.com/teezyyoxo/flight-sim-overlay/releases/latest).
+Verify the downloaded ZIP before extracting it. In PowerShell, run both commands
+from the download folder (using the actual ZIP filename):
+
 ```powershell
-git clone https://github.com/teezyyoxo/flight-sim-overlay.git
-cd flight-sim-overlay
+$zip = "flight-sim-overlay-v2.1.0.zip"
+$expected = (Get-Content SHA256SUMS.txt | Where-Object { $_ -match [regex]::Escape($zip) + '$' }).Split(' ', [StringSplitOptions]::RemoveEmptyEntries)[0]
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "SHA256 mismatch" }
+"SHA256 verified"
+```
+
+Alternatively, clone the repository with `git clone https://github.com/teezyyoxo/flight-sim-overlay.git`.
+From the checkout or extracted source folder, create a virtual environment and start
+the app. On upgrade, do not overwrite an existing `.env` or settings file.
+
+```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 python server.py
 ```
 
@@ -124,9 +145,8 @@ Copy `.env.example` to `.env`. The live `.env` is ignored by Git.
 | `SAYINTENTIONS_API_KEY` | No | Optional manual SAPI key. Auto-discovery is preferred. |
 | `VATSIM_DATA_URL` | No | VATSIM public live-data endpoint. |
 
-This workstation's live `.env` is already populated with its localhost host,
-port, settings path, and discovered SayIntentions file location. A SimBrief ID
-was not guessed; add the actual account ID in the settings studio.
+Keep your actual `.env` and local settings private. Add your own SimBrief ID
+in the settings studio, and retain those files when upgrading an existing checkout.
 
 ## Integration behavior
 
@@ -134,8 +154,15 @@ was not guessed; add the actual account ID in the settings studio.
 
 Enter a user ID or username and choose **Force-refresh flight plan** after
 generating a new OFP. The app caches the plan, extracts its route polyline, and
-uses live SimConnect coordinates to place the progress marker. SimBrief's fetcher
-does not require an API key for this use.
+uses live SimConnect coordinates to place the progress marker and estimate the
+next named fix. The waypoint strip uses the same selected route leg as progress;
+passed fixes are green, the next fix uses the theme accent, and later fixes are
+muted. The next-fix metric shows distance in nautical miles. Fix names are retained
+from the SimBrief navlog; duplicate points and invalid coordinates are handled.
+Without valid route geometry, a positive simulator GPS distance is shown without
+an inferred fix name. Upon arrival the next-fix distance clears. This is a
+geometric estimate, **not the aircraft FMS active leg or real navigation guidance**.
+SimBrief's fetcher does not require an API key for this use.
 
 ### SayIntentions.AI
 
@@ -184,11 +211,23 @@ pytest
 python server.py --demo --no-tray
 ```
 
-See [CHANGELOG.md](CHANGELOG.md) for the complete v2.0.0 change record.
+See [CHANGELOG.md](CHANGELOG.md) for the complete change record.
+
+For optional browser smoke testing and screenshot reproduction, install Playwright
+(`python -m pip install playwright`, then `python -m playwright install chromium`)
+and run `python -m scripts.capture_demo`. It uses isolated synthetic telemetry
+and does not call external integrations.
 
 ## Credits
 
 Original project by [@teezyyoxo](https://github.com/teezyyoxo), with the earlier
 visual redesign credited to [@jocxfin](https://github.com/jocxfin).
+
+Special thanks to **Mike ([@m-adamo](https://github.com/m-adamo))** for contributing
+the named-waypoint tracking and next-fix distance improvements in
+[Discussion #4](https://github.com/teezyyoxo/flight-sim-overlay/discussions/4)
+and [his fork](https://github.com/m-adamo/flight-sim-overlay). His contribution
+inspired and supplied the foundation for the 2.1.0 waypoint update, adapted to
+preserve the main project's existing route tracker and security fixes.
 
 Keep the blue side up. ✈

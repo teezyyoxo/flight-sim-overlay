@@ -16,6 +16,7 @@
     marker: byId("aircraftMarker"),
     progressText: byId("progressText"),
     timeline: byId("phaseTimeline"),
+    waypoints: byId("waypointStrip"),
     phasePill: byId("phasePill"),
     offline: byId("offlineNotice"),
   };
@@ -153,6 +154,43 @@
     }));
   }
 
+  function renderWaypoints(route) {
+    const points = Array.isArray(route?.points) ? route.points : [];
+    const active = Number.isInteger(route?.nextIndex) ? route.nextIndex : null;
+    const show = points.length >= 2 && points.some(Boolean);
+    elements.waypoints.classList.toggle("is-hidden", !show);
+    if (!show) {
+      elements.waypoints.replaceChildren();
+      return;
+    }
+    // Keep the strip compact even for a full oceanic or long-haul route.
+    const focus = active ?? (route.arrived ? points.length - 1 : 0);
+    const start = Math.max(0, Math.min(focus - 2, points.length - 7));
+    const end = Math.min(points.length, start + 7);
+    const nodes = [];
+    const overflow = () => {
+      const node = document.createElement("span");
+      node.className = "waypoint-overflow";
+      node.textContent = "…";
+      return node;
+    };
+    if (start > 0) nodes.push(overflow());
+    points.slice(start, end).forEach((name, offset) => {
+      const index = start + offset;
+      const node = document.createElement("span");
+      const complete = route.arrived || (active !== null && index < active);
+      const current = index === active;
+      node.className = "waypoint-chip" + (complete ? " complete" : current ? " current" : "");
+      node.textContent = name || "FIX " + (index + 1);
+      if (current) node.setAttribute("aria-current", "step");
+      node.title = complete ? "Passed" : current ? "Estimated next waypoint" : "Upcoming";
+      nodes.push(node);
+    });
+    if (end < points.length) nodes.push(overflow());
+    elements.waypoints.title = points.map((p, i) => p || "FIX " + (i + 1)).join(" → ");
+    elements.waypoints.replaceChildren(...nodes);
+  }
+
   function renderData(payload) {
     const t = payload.telemetry || {};
     setMetric("airspeed", metrics.airspeed.format(t.airspeed));
@@ -160,6 +198,14 @@
     setMetric("altitude", metrics.altitude.format(t.altitude));
     setMetric("verticalSpeed", metrics.verticalSpeed.format(t.vertical_speed));
     setMetric("distance", metrics.distance.format(t.distance));
+    const waypointLabel = document.querySelector('[data-metric="distance"] .metric-label');
+    if (waypointLabel) {
+      waypointLabel.textContent = t.next_waypoint ? "Next · " + t.next_waypoint
+        : t.distance_source === "arrived" ? "Arrived" : "Next waypoint";
+      waypointLabel.title = t.distance_source === "simbrief_route" ? "Estimated from SimBrief geometry"
+        : t.distance_source === "simconnect_gps" ? "SimConnect GPS distance (waypoint name unavailable)" : "";
+    }
+    renderWaypoints(payload.routeWaypoints);
     setMetric("latitude", metrics.latitude.format(t.latitude));
     setMetric("longitude", metrics.longitude.format(t.longitude));
     setMetric("ete", metrics.ete.format(t.gps_ete));
@@ -204,11 +250,12 @@
     return {
       telemetry: {
         airspeed: 286, ground_speed: 301, altitude: 18420, vertical_speed: 1650,
-        distance: 74.2, latitude: 36.2481, longitude: -114.6842,
+        distance: 23.8, next_waypoint: "GUNTR", distance_source: "simbrief_route", latitude: 36.2481, longitude: -114.6842,
         gps_ete: 4120, gps_eta_formatted: "21:46Z", heading: (82 + seconds / 3) % 360,
       },
       connection: { state: "demo", label: "Preview" },
       progress,
+      routeWaypoints: { points: ["KGCN", "PEACH", "GUNTR", "BLD", "KLAS"], nextIndex: 2, arrived: false },
       phase: {
         id: "climb", label: "Climb", index: 3,
         timeline: [
@@ -282,7 +329,16 @@
       renderData(preview && !["connected", "demo"].includes(data.connection?.state) ? sampleData() : data);
     } catch (error) {
       if (preview) renderData(sampleData());
-      else elements.offline.classList.add("visible");
+      else {
+        elements.offline.classList.add("visible");
+        renderWaypoints(null);
+        setMetric("distance", null);
+        const label = document.querySelector('[data-metric="distance"] .metric-label');
+        if (label) {
+          label.textContent = "Next waypoint";
+          label.title = "";
+        }
+      }
     }
   }
 

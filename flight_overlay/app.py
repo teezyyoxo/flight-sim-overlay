@@ -50,9 +50,13 @@ class OverlayState:
             telemetry, connection = self.telemetry.snapshot()
             settings = self.settings.get()
             plan = self.integrations.plan()
-            self.progress_tracker.set_plan(plan)
-            route_progress = self.progress_tracker.update(
-                telemetry.latitude, telemetry.longitude
+            if self.progress_tracker.set_plan(plan):
+                self.phase_detector.reset()
+            tracker = self.progress_tracker
+            position_available = connection.state in {"connected", "demo"}
+            route_progress = tracker.update(
+                telemetry.latitude if position_available else None,
+                telemetry.longitude if position_available else None,
             )
             cruise_altitude = (plan or {}).get("cruiseAltitudeFt")
             phase = self.phase_detector.update(
@@ -64,6 +68,18 @@ class OverlayState:
             telemetry_payload = telemetry.as_dict()
             telemetry_payload["gps_eta_formatted"] = _format_eta(telemetry.gps_eta)
             telemetry_payload["distance_unit"] = "nm"
+            telemetry_payload["next_waypoint"] = tracker.next_waypoint_name
+            if tracker.arrived:
+                telemetry_payload["distance"] = None
+                telemetry_payload["distance_source"] = "arrived"
+            elif tracker.next_waypoint_distance is not None:
+                telemetry_payload["distance"] = tracker.next_waypoint_distance
+                telemetry_payload["distance_source"] = "simbrief_route"
+            elif position_available and telemetry.distance is not None and telemetry.distance > 0:
+                telemetry_payload["distance_source"] = "simconnect_gps"
+            else:
+                telemetry_payload["distance"] = None
+                telemetry_payload["distance_source"] = "unavailable"
             return {
                 "version": __version__,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -74,6 +90,11 @@ class OverlayState:
                 "progressSource": (
                     "simbrief_route" if phase.progress is not None else "unavailable"
                 ),
+                "routeWaypoints": {
+                    "points": tracker.identifiers,
+                    "nextIndex": tracker.next_waypoint_index,
+                    "arrived": tracker.arrived,
+                },
                 "flightPlan": (
                     {
                         key: value

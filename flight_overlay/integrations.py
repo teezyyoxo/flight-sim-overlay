@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 import time
@@ -37,12 +38,14 @@ def _number(value: Any) -> float | None:
         return None
 
 
-def _coordinate(source: dict[str, Any]) -> dict[str, float] | None:
+def _coordinate(source: dict[str, Any], *, ident: Any = None) -> dict[str, Any] | None:
     lat = _number(source.get("pos_lat", source.get("latitude")))
     lon = _number(source.get("pos_long", source.get("longitude")))
-    if lat is None or lon is None:
+    if lat is None or lon is None or not (
+        math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180
+    ):
         return None
-    return {"lat": lat, "lon": lon}
+    return {"lat": lat, "lon": lon, "ident": str(ident or "").strip()}
 
 
 class IntegrationManager:
@@ -111,6 +114,8 @@ class IntegrationManager:
                 self._poll_simbrief(settings)
                 self._last_poll["simbrief"] = now
             elif not settings["simbriefEnabled"]:
+                with self._lock:
+                    self._plan = None
                 self._set("simbrief", self._status("disabled", "Disabled"))
 
             if settings["sayintentionsEnabled"] and (
@@ -135,6 +140,8 @@ class IntegrationManager:
             or os.getenv("SIMBRIEF_USERNAME", "")
         ).strip()
         if not user:
+            with self._lock:
+                self._plan = None
             self._set(
                 "simbrief",
                 self._status("not_configured", "Add a SimBrief user ID"),
@@ -180,8 +187,8 @@ class IntegrationManager:
         times = raw.get("times") or {}
         params = raw.get("params") or {}
         aircraft = raw.get("aircraft") or {}
-        points: list[dict[str, float]] = []
-        first = _coordinate(origin)
+        points: list[dict[str, Any]] = []
+        first = _coordinate(origin, ident=origin.get("icao_code"))
         if first:
             points.append(first)
         navlog = raw.get("navlog") or {}
@@ -189,10 +196,12 @@ class IntegrationManager:
         if isinstance(fixes, dict):
             fixes = [fixes]
         for fix in fixes if isinstance(fixes, list) else []:
-            point = _coordinate(fix if isinstance(fix, dict) else {})
+            if not isinstance(fix, dict):
+                continue
+            point = _coordinate(fix, ident=fix.get("ident") or fix.get("name"))
             if point:
                 points.append(point)
-        last = _coordinate(destination)
+        last = _coordinate(destination, ident=destination.get("icao_code"))
         if last:
             points.append(last)
         plan_id = (

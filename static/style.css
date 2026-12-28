@@ -464,3 +464,38 @@ body.preview-mode {
   .instrument-grid { grid-template-columns: 1fr 240px 1fr; gap: 8px; }
   .metric { padding-inline: 5px; }
 }
+
+
+/* Named waypoint sequence, kept within the existing progress panel. */
+.waypoint-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 3px 0 7px;
+}
+.waypoint-chip {
+  max-width: 100px;
+  padding: 3px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.waypoint-chip.complete {
+  color: var(--good);
+  border-color: color-mix(in srgb, var(--good) 30%, transparent);
+}
+.waypoint-chip.current {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--accent);
+}
+.waypoint-overflow { color: var(--muted); font-size: 12px; }

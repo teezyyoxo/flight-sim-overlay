@@ -44,3 +44,18 @@ def test_simbrief_parser_accepts_missing_callsign_parts():
         }
     )
     assert plan["callsign"] == ""
+
+
+def test_simbrief_parser_retains_airport_and_fix_names_and_skips_bad_fixes():
+    plan = IntegrationManager._parse_simbrief({
+        "origin": {"icao_code": "KAAA", "pos_lat": 0, "pos_long": 0},
+        "destination": {"icao_code": "KBBB", "pos_lat": 0, "pos_long": 3},
+        "navlog": {"fix": [
+            {"ident": "ALPHA", "pos_lat": 0, "pos_long": 1},
+            None, {"ident": "INVALID", "pos_lat": "nan", "pos_long": 2},
+            {"name": "BRAVO", "pos_lat": 0, "pos_long": 2},
+        ]},
+    })
+    assert [point["ident"] for point in plan["routePoints"]] == [
+        "KAAA", "ALPHA", "BRAVO", "KBBB",
+    ]
